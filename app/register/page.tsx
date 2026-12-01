@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AgentOrb } from "@/components/ChatMessage";
-import { registerUser } from "@/services/api";
+import { ensureSession, registerUser } from "@/services/api";
 
 /**
  * Register page: email + password. The password policy (12-72 chars,
@@ -20,6 +20,17 @@ export default function RegisterPage() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Already signed in? Skip the form — go straight to the app.
+  useEffect(() => {
+    let cancelled = false;
+    ensureSession().then((ok) => {
+      if (!cancelled && ok) router.push("/");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

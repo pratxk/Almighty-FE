@@ -43,7 +43,13 @@ export default function Home() {
   const router = useRouter();
   const { messages, loading, error, sendMessage, clearError, clearMessages } =
     useChat();
-  const documents = useDocuments();
+  // "checking" until the session probe resolves — the dashboard must
+  // not render before then, or a logged-out visitor sees the whole
+  // app shell flash before the redirect to /login.
+  const [authState, setAuthState] = useState<"checking" | "authed" | "denied">(
+    "checking",
+  );
+  const documents = useDocuments(authState === "authed");
   const [input, setInput] = useState("");
   const [apiDown, setApiDown] = useState(false);
   const [provider, setProvider] = useState("gemini");
@@ -53,14 +59,15 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  // Session guard: no session means /login. The API client also
-  // redirects on 401, but this keeps the app from flashing for a
-  // logged-out user and shows who is signed in.
+  // Session guard: no session means /login. The dashboard below only
+  // renders once this resolves as authed, so a logged-out visitor
+  // never sees the app shell — they get a loading screen, then /login.
   useEffect(() => {
     let cancelled = false;
     ensureSession().then(async (ok) => {
       if (cancelled) return;
       if (!ok) {
+        setAuthState("denied");
         router.push("/login");
         return;
       }
@@ -68,9 +75,11 @@ export default function Home() {
         const me = await fetchMe();
         if (!cancelled) setUserEmail(me.email);
       } catch {
-        // /me failing means the session is gone; the next API call
-        // redirects to /login on its own 401.
+        // /me failing does not invalidate the session the refresh
+        // above just proved; the next API call redirects on its own
+        // 401 if the session is really gone.
       }
+      if (!cancelled) setAuthState("authed");
     });
     return () => {
       cancelled = true;
@@ -133,6 +142,24 @@ export default function Home() {
     setSelectedId(id);
     setInspectorOpen(true);
   };
+
+  // Until the session check resolves, show a neutral loading screen —
+  // never the dashboard. A logged-out visitor must land on /login
+  // without ever seeing the app shell.
+  if (authState !== "authed") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink-900 px-4">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <AgentOrb />
+          <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-mist-500">
+            {authState === "denied"
+              ? "Redirecting to log in…"
+              : "Checking your session…"}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const sidebar = (
     <DocumentPanel

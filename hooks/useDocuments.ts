@@ -27,7 +27,7 @@ const JOB_POLL_TIMEOUT_MS = 10 * 60 * 1000;
  * returns) and deletion. Loading and error are surfaced separately so the
  * sidebar can fail without taking the chat down with it.
  */
-export function useDocuments() {
+export function useDocuments(enabled = true) {
   const [documents, setDocuments] = useState<DocumentInfo[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,8 +58,12 @@ export function useDocuments() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     void refresh();
-  }, [refresh]);
+  }, [refresh, enabled]);
 
   /**
    * Wait for a queued job to finish, polling the backend. Resolves
