@@ -41,7 +41,7 @@ const PROVIDER_LABEL: Record<string, string> = {
  */
 export default function Home() {
   const router = useRouter();
-  const { messages, loading, error, sendMessage, clearError, clearMessages } =
+  const { messages, loading, error, sendMessage, clearError, clearMessages, conversationId } =
     useChat();
   // "checking" until the session probe resolves — the dashboard must
   // not render before then, or a logged-out visitor sees the whole
@@ -49,7 +49,7 @@ export default function Home() {
   const [authState, setAuthState] = useState<"checking" | "authed" | "denied">(
     "checking",
   );
-  const documents = useDocuments(authState === "authed");
+  const documents = useDocuments(authState === "authed", conversationId);
   const [input, setInput] = useState("");
   const [apiDown, setApiDown] = useState(false);
   const [provider, setProvider] = useState("gemini");
@@ -170,6 +170,8 @@ export default function Home() {
       error={documents.error}
       lastIngest={documents.lastIngest}
       activeJob={documents.activeJob}
+      pinnedIds={documents.pinnedIds}
+      onTogglePin={documents.togglePin}
       onIngestFile={documents.ingestFile}
       onIngestUrl={documents.ingestUrl}
       onDeleteDocument={documents.deleteDocument}

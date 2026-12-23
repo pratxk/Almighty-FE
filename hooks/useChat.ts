@@ -58,6 +58,10 @@ function applyStepEvent(
  * answer and reports the interruption instead of discarding the work.
  */
 export function useChat() {
+  const [conversationId, setConversationId] = useState<string>(
+    () => `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  const conversationIdRef = useRef(conversationId);
+  useEffect(() => { conversationIdRef.current = conversationId; }, [conversationId]);
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +167,7 @@ export function useChat() {
             streaming: false,
           }));
         },
-      }, history);
+      }, history, true, conversationIdRef.current);
       // chatStream resolves with the same normalized payload — belt and
       // braces so the final state is exact even if an event was missed.
       patchAssistant((m) => ({
@@ -185,7 +189,7 @@ export function useChat() {
       if (!streamedAnything) {
         // Stream never started — fall back to the blocking endpoint.
         try {
-          const res = await chatApi(trimmed, history);
+          const res = await chatApi(trimmed, history, conversationIdRef.current);
           patchAssistant((m) => ({
             ...m,
             content: res.answer,
@@ -224,10 +228,11 @@ export function useChat() {
 
   const clearMessages = useCallback(() => {
     abortRef.current = true;
+    setConversationId(`chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
     setMessages([]);
     setError(null);
     setLoading(false);
   }, []);
 
-  return { messages, loading, error, sendMessage, clearError, clearMessages };
+  return { messages, loading, error, sendMessage, clearError, clearMessages, conversationId };
 }

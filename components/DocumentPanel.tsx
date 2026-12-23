@@ -28,6 +28,8 @@ export default function DocumentPanel({
   onIngestUrl,
   onDeleteDocument,
   onRefresh,
+  pinnedIds = [],
+  onTogglePin,
 }: {
   documents: DocumentInfo[];
   conversations: Conversation[];
@@ -40,6 +42,8 @@ export default function DocumentPanel({
   onIngestUrl: (url: string) => Promise<IngestResponse>;
   onDeleteDocument: (id: string) => void;
   onRefresh: () => void;
+  pinnedIds?: string[];
+  onTogglePin?: (id: string) => void;
 }) {
   const [url, setUrl] = useState("");
   const [urlMessage, setUrlMessage] = useState<string | null>(null);
@@ -304,6 +308,17 @@ export default function DocumentPanel({
                       `${doc.characters.toLocaleString()} chars`}
                   </p>
                 </div>
+                {onTogglePin && (
+                  <button
+                    type="button"
+                    onClick={() => onTogglePin(doc.id)}
+                    aria-label={pinnedIds.includes(doc.id) ? `Unpin ${doc.title} from this chat` : `Pin ${doc.title} to this chat`}
+                    title={pinnedIds.includes(doc.id) ? "Pinned to this chat — answers use pinned docs only" : "Pin to this chat"}
+                    className={`shrink-0 rounded-lg px-2 py-1 text-xs transition ${pinnedIds.includes(doc.id) ? "bg-accent-500/15 text-accent-300" : "text-mist-600 opacity-0 group-hover:opacity-100 hover:bg-white/5 hover:text-mist-300"}`}
+                  >
+                    {pinnedIds.includes(doc.id) ? "📌 pinned" : "pin"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onDeleteDocument(doc.id)}

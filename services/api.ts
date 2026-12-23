@@ -179,12 +179,13 @@ export async function health(): Promise<{ status: string; llm_provider?: string 
 export async function chat(
   question: string,
   history?: HistoryMessage[],
+  conversationId?: string,
 ): Promise<ChatResponse> {
   const raw = await request<Record<string, unknown>>("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(
-      history?.length ? { question, history } : { question },
+      { question, ...(history?.length ? { history } : {}), ...(conversationId ? { conversation_id: conversationId } : {}) },
     ),
   });
   // The backend returns trace as a run object, not TraceStep[] — normalize
@@ -224,6 +225,7 @@ export async function chatStream(
   handlers: StreamHandlers,
   history?: HistoryMessage[],
   retry = true,
+  conversationId?: string,
 ): Promise<ChatResponse> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -238,7 +240,7 @@ export async function chatStream(
       headers,
       credentials: "include",
       body: JSON.stringify(
-        history?.length ? { question, history } : { question },
+        { question, ...(history?.length ? { history } : {}), ...(conversationId ? { conversation_id: conversationId } : {}) },
       ),
     });
   } catch {
@@ -246,7 +248,7 @@ export async function chatStream(
   }
   if (res.status === 401 && retry) {
     if (await refreshAccessToken()) {
-      return chatStream(question, handlers, history, false);
+      return chatStream(question, handlers, history, false, conversationId);
     }
     redirectToLogin();
   }
@@ -324,9 +326,10 @@ export async function chatStream(
   };
 }
 
-export async function ingestFile(file: File): Promise<IngestResponse> {
+export async function ingestFile(file: File, conversationId?: string): Promise<IngestResponse> {
   const form = new FormData();
   form.append("file", file);
+  if (conversationId) form.append("conversation_id", conversationId);
   // 202 straight away — the file is queued, not ingested yet. Poll
   // getJob(job_id) for the result (see hooks/useDocuments).
   return request<IngestResponse>("/api/ingest", {
@@ -335,11 +338,11 @@ export async function ingestFile(file: File): Promise<IngestResponse> {
   });
 }
 
-export async function ingestUrl(url: string): Promise<IngestResponse> {
+export async function ingestUrl(url: string, conversationId?: string): Promise<IngestResponse> {
   return request<IngestResponse>("/api/ingest-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, ...(conversationId ? { conversation_id: conversationId } : {}) }),
   });
 }
 
@@ -370,4 +373,21 @@ export async function listConversations(): Promise<Conversation[]> {
     Conversation[] | { conversations: Conversation[] }
   >("/api/conversations");
   return Array.isArray(data) ? data : data.conversations;
+}
+
+export async function getPins(conversationId: string): Promise<string[]> {
+  const data = await request<{ pinned_document_ids: string[] }>(
+    `/api/conversations/${encodeURIComponent(conversationId)}/pins`);
+  return data.pinned_document_ids ?? [];
+}
+
+export async function setPin(conversationId: string, documentId: string,
+                             pinned: boolean): Promise<string[]> {
+  const data = await request<{ pinned_document_ids: string[] }>(
+    `/api/conversations/${encodeURIComponent(conversationId)}/pins`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ document_id: documentId, pinned }),
+    });
+  return data.pinned_document_ids ?? [];
 }

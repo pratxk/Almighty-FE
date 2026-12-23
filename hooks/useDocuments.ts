@@ -6,8 +6,10 @@ import {
   getJob as getJobApi,
   ingestFile as ingestFileApi,
   ingestUrl as ingestUrlApi,
+  getPins,
   listConversations,
   listDocuments,
+  setPin,
 } from "@/services/api";
 import type {
   Conversation,
@@ -27,7 +29,8 @@ const JOB_POLL_TIMEOUT_MS = 10 * 60 * 1000;
  * returns) and deletion. Loading and error are surfaced separately so the
  * sidebar can fail without taking the chat down with it.
  */
-export function useDocuments(enabled = true) {
+export function useDocuments(enabled = true, conversationId?: string) {
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [documents, setDocuments] = useState<DocumentInfo[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,6 +51,9 @@ export function useDocuments(enabled = true) {
       ]);
       setDocuments(docs);
       setConversations(convos);
+      if (conversationId) {
+        try { setPinnedIds(await getPins(conversationId)); } catch { /* pins optional */ }
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load documents.",
@@ -55,7 +61,7 @@ export function useDocuments(enabled = true) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [conversationId]);
 
   useEffect(() => {
     if (!enabled) {
@@ -64,6 +70,20 @@ export function useDocuments(enabled = true) {
     }
     void refresh();
   }, [refresh, enabled]);
+
+  const refreshPins = useCallback(async () => {
+    if (!conversationId) { setPinnedIds([]); return; }
+    try { setPinnedIds(await getPins(conversationId)); }
+    catch { setPinnedIds([]); }
+  }, [conversationId]);
+
+  useEffect(() => { void refreshPins(); }, [refreshPins]);
+
+  const togglePin = useCallback(async (documentId: string) => {
+    if (!conversationId) return;
+    const next = !pinnedIds.includes(documentId);
+    setPinnedIds(await setPin(conversationId, documentId, next));
+  }, [conversationId, pinnedIds]);
 
   /**
    * Wait for a queued job to finish, polling the backend. Resolves
@@ -124,7 +144,7 @@ export function useDocuments(enabled = true) {
       try {
         // The 202 only says the file was accepted — the real work
         // happens in the background, so wait for the job here.
-        const ack = await ingestFileApi(file);
+        const ack = await ingestFileApi(file, conversationId);
         return await waitForJob(ack.job_id, file.name);
       } catch (err) {
         const message =
@@ -144,7 +164,7 @@ export function useDocuments(enabled = true) {
       setError(null);
       setActiveJob(null);
       try {
-        const ack = await ingestUrlApi(url);
+        const ack = await ingestUrlApi(url, conversationId);
         return await waitForJob(ack.job_id, url);
       } catch (err) {
         const message =
@@ -185,5 +205,7 @@ export function useDocuments(enabled = true) {
     ingestUrl,
     deleteDocument,
     clearError,
+    pinnedIds,
+    togglePin,
   };
 }
