@@ -17,6 +17,7 @@ const STEP_LABELS: Record<string, string> = {
   generate: "Generate",
   check_grounding: "Ground",
   cache_hit: "Cache",
+  memory: "Memory",
 };
 
 function stepLabel(step: string): string {
@@ -282,6 +283,14 @@ export default function ChatMessage({
           >
             ⚡ served from cache
             {message.cache_hit_type ? ` · ${message.cache_hit_type}` : ""}
+          </span>
+        )}
+        {message.route === "memory" && !streaming && (
+          <span
+            className="rounded-full border border-accent-500/40 bg-accent-500/[0.08] px-2.5 py-1 font-mono text-[11px] text-accent-300"
+            title="Answered from memory of your previous conversations, not from documents"
+          >
+            from memory · not documents
           </span>
         )}
         {message.route && (
