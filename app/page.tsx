@@ -55,7 +55,38 @@ export default function Home() {
   const [provider, setProvider] = useState("gemini");
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Run inspector is a collapsible sidebar: open by default on wide
+  // screens, closed on small ones, and the user's choice is remembered
+  // for the rest of the browser session (sessionStorage).
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorHydrated, setInspectorHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem("almighty-inspector-open");
+    setInspectorOpen(
+      saved !== null ? saved === "true" : window.innerWidth >= 1280,
+    );
+    setInspectorHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (inspectorHydrated) {
+      window.sessionStorage.setItem(
+        "almighty-inspector-open",
+        String(inspectorOpen),
+      );
+    }
+  }, [inspectorOpen, inspectorHydrated]);
+
+  // Escape closes the inspector (mainly for the mobile overlay drawer).
+  useEffect(() => {
+    if (!inspectorOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInspectorOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inspectorOpen]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -231,10 +262,16 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setInspectorOpen((v) => !v)}
-            className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-medium text-mist-300 transition hover:bg-white/[0.05] xl:hidden"
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/[0.05] ${
+              inspectorOpen
+                ? "border-accent-500/50 bg-accent-500/15 text-accent-300"
+                : "border-white/10 text-mist-300"
+            }`}
             aria-label="Toggle run inspector"
+            aria-expanded={inspectorOpen}
+            title={inspectorOpen ? "Close run inspector" : "Open run inspector"}
           >
-            Inspector
+            Inspector {inspectorOpen ? "›" : "‹"}
           </button>
           {messages.length > 0 && (
             <button
@@ -458,28 +495,51 @@ export default function Home() {
           </div>
         </main>
 
-        {/* Inspector — desktop */}
-        <aside className="hidden w-[380px] shrink-0 border-l border-white/[0.06] bg-ink-900/60 xl:block">
-          <InspectorPanel message={selectedMessage} />
+        {/* Inspector — desktop collapsible sidebar. Width animates
+            between 380px and 0; the inner panel keeps its fixed width
+            so content slides instead of reflowing while it closes. */}
+        <aside
+          aria-hidden={!inspectorOpen}
+          className={`hidden shrink-0 overflow-hidden border-l border-white/[0.06] bg-ink-900/60 transition-[width] duration-300 ease-in-out xl:block ${
+            inspectorOpen ? "w-[380px]" : "w-0 border-l-0"
+          }`}
+        >
+          <div className="h-full w-[380px]">
+            <InspectorPanel
+              message={selectedMessage}
+              onClose={() => setInspectorOpen(false)}
+            />
+          </div>
         </aside>
 
-        {/* Inspector — mobile / tablet drawer */}
-        {inspectorOpen && (
-          <div className="absolute inset-0 z-40 flex justify-end xl:hidden">
-            <button
-              type="button"
-              aria-label="Close inspector"
-              className="flex-1 bg-black/60 backdrop-blur-sm"
-              onClick={() => setInspectorOpen(false)}
+        {/* Inspector — mobile / tablet overlay drawer. Always mounted
+            so it can slide; pointer events only while open. */}
+        <div
+          aria-hidden={!inspectorOpen}
+          className={`absolute inset-0 z-40 flex justify-end xl:hidden ${
+            inspectorOpen ? "" : "pointer-events-none"
+          }`}
+        >
+          <button
+            type="button"
+            aria-label="Close inspector"
+            tabIndex={inspectorOpen ? 0 : -1}
+            className={`flex-1 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
+              inspectorOpen ? "opacity-100" : "opacity-0"
+            }`}
+            onClick={() => setInspectorOpen(false)}
+          />
+          <div
+            className={`w-[380px] max-w-[92vw] bg-ink-900 shadow-2xl transition-transform duration-300 ease-in-out ${
+              inspectorOpen ? "translate-x-0" : "translate-x-full"
+            }`}
+          >
+            <InspectorPanel
+              message={selectedMessage}
+              onClose={() => setInspectorOpen(false)}
             />
-            <div className="w-[380px] max-w-[92vw] bg-ink-900 shadow-2xl">
-              <InspectorPanel
-                message={selectedMessage}
-                onClose={() => setInspectorOpen(false)}
-              />
-            </div>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
